@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Control Center</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; display: flex; background: #f0f2f5; }
+        .sidebar { width: 240px; background: #2c3e50; color: white; height: 100vh; padding: 1.5rem; box-sizing: border-box; position: fixed;}
+        .sidebar h2 { margin-top: 0; font-size: 1.5rem; border-bottom: 1px solid #34495e; padding-bottom: 1rem; }
+        .sidebar a { display: block; color: #bdc3c7; padding: 10px 0; text-decoration: none; }
+        .sidebar a:hover { color: white; }
+        .main-content { margin-left: 240px; flex: 1; padding: 2rem; box-sizing: border-box; min-height: 100vh; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: white; padding: 1rem 2rem; margin: -2rem -2rem 2rem -2rem; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .card { background: white; padding: 1.5rem; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 1.5rem; }
+        .badge { background: #e74c3c; color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; }
+        .form-control { width: 100%; max-width: 400px; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; display: block;}
+        .btn-submit { background: #2ecc71; color: white; border: none; padding: 10px 20px; font-size: 1rem; border-radius: 4px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; background: white; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #ddd; vertical-align: middle; }
+        th { background-color: #f8f9fa; color: #333; }
+        .flash { color: #27ae60; font-weight: bold; margin-bottom: 1rem; list-style: none; padding: 0; }
+        .attendees { font-size: 0.85rem; color: #555; background: #eef7f2; padding: 4px 8px; border-radius: 4px; display: inline-block; margin-top: 4px; }
+        .badge-active { background: #2ecc71; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <h2>RBAP Admin</h2>
+        <a href="#">Overview Dashboard</a>
+        <a style="color: #e74c3c; font-weight: bold; margin-top: 50px; display: block;" href="/logout">Logout</a>
+    </div>
+
+    <div class="main-content">
+        <div class="header">
+            <h1>Admin Control Center</h1>
+            <div>
+                <span>Logged in as: <strong>{{ name }}</strong></span> <span class="badge">Root Context</span>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+          {% if messages %}
+            <ul class="flash">
+            {% for message in messages %}
+              <li>{{ message }}</li>
+            {% endfor %}
+            </ul>
+          {% endif %}
+        {% endwith %}
+
+        <div class="card">
+            <h3>Start a New Meeting Session</h3>
+            <form action="/start-meeting" method="POST">
+                <input type="text" class="form-control" name="title" placeholder="e.g., Q3 Planning Review Session" required>
+                <button type="submit" class="btn-submit">Initialize Meeting</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Database Persistent Session Logs</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Meeting Topic Name</th>
+                        <th>Host Operator</th>
+                        <th>Active Users Inside</th>
+                        <th>Status / Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for meeting in meetings %}
+                    <tr>
+                        <td>{{ meeting['id'] }}</td>
+                        <td><strong>{{ meeting['meeting_title'] }}</strong></td>
+                        <td>{{ meeting['started_by'] }}</td>
+                        <td id="active-users-{{ meeting['id'] }}">
+                            {% if meeting['id'] in attendance %}
+                                <div class="attendees">👥 {{ attendance[meeting['id']]|join(', ') }}</div>
+                            {% else %}
+                                <span style="color:#aaa; font-size: 0.85rem;">0 users inside</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if meeting['status'] == 'Active' %}
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <span style="color: #27ae60; font-weight: bold;">● Active</span>
+                                    <form action="/close-meeting/{{ meeting['id'] }}" method="POST" style="margin:0;">
+                                        <button type="submit" style="background:#e74c3c; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:0.8rem; font-weight:bold;">End Meeting</button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                <span style="color: #7f8c8d;">● Closed</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #999;">No meetings currently recorded inside database.db matrix.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card" style="margin-top: 2rem;">
+            <h3>Live Attendance Entry &amp; Exit Audit Logs</h3>
+            <p style="color:#666; font-size:0.9rem; margin-top:-0.5rem;">This table updates automatically in real-time when users exit or join.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Meeting Title</th>
+                        <th>Member Name</th>
+                        <th>Time Entered</th>
+                        <th>Time Exited / Disconnected</th>
+                    </tr>
+                </thead>
+                <tbody id="history-logs-body">
+                    {% for log in history_logs %}
+                    <tr>
+                        <td>{{ log['meeting_title'] }}</td>
+                        <td><strong>{{ log['name'] }}</strong></td>
+                        <td><span style="color:#27ae60;">{{ log['join_time'] }}</span></td>
+                        <td>
+                            {% if log['leave_time'] %}
+                                <span style="color:#c0392b;">{{ log['leave_time'] }}</span>
+                            {% else %}
+                                <span class="badge-active">Still Inside Session</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: #999;">No attendance tracking history entries stored yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function updateAttendanceRealtime() {
+            fetch('/api/attendance-realtime')
+                .then(response => response.json())
+                .then(data => {
+                    // 1. Update the Active users lists for every active room column row
+                    const activeAttendance = data.active_attendance;
+                    
+                    // Select all table cells whose IDs start with active-users-
+                    document.querySelectorAll('[id^="active-users-"]').forEach(td => {
+                        const meetingId = td.id.replace('active-users-', '');
+                        
+                        if (activeAttendance[meetingId] && activeAttendance[meetingId].length > 0) {
+                            const userList = activeAttendance[meetingId].join(', ');
+                            td.innerHTML = `<div class="attendees">👥 ${userList}</div>`;
+                        } else {
+                            td.innerHTML = `<span style="color:#aaa; font-size: 0.85rem;">0 users inside</span>`;
+                        }
+                    });
+
+                    // 2. Refresh the Master entry/exit logs row data table at the bottom completely
+                    const historyBody = document.getElementById('history-logs-body');
+                    if (data.history_logs.length === 0) {
+                        historyBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: #999;">No attendance tracking history entries stored yet.</td></tr>`;
+                    } else {
+                        let htmlRows = '';
+                        data.history_logs.forEach(log => {
+                            let leaveStatusHtml = log.leave_time 
+                                ? `<span style="color:#c0392b;">${log.leave_time}</span>` 
+                                : `<span class="badge-active">Still Inside Session</span>`;
+                                
+                            htmlRows += `
+                                <tr>
+                                    <td>${log.meeting_title}</td>
+                                    <td><strong>${log.name}</strong></td>
+                                    <td><span style="color:#27ae60;">${log.join_time}</span></td>
+                                    <td>${leaveStatusHtml}</td>
+                                </tr>
+                            `;
+                        });
+                        historyBody.innerHTML = htmlRows;
+                    }
+                })
+                .catch(err => console.log("Realtime fetch log error: ", err));
+        }
+
+        // Poll every 2 seconds (2000 milliseconds) for immediate seamless dashboard changes
+        setInterval(updateAttendanceRealtime, 2000);
+    </script>
+
+</body>
+</html>
